@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Placar do Apostado</title>
+<meta name="claude:search" content="Painel de lucros e prejuízos em partidas apostadas de Free Fire. Cadastre nomes, lance vitórias e derrotas em reais e veja gráficos, ranking, taxa de vitória e histórico. Visual vermelho, preto e branco.">
+<link href="https://fonts.googleapis.com/css2?family=Teko:wght@600&family=Barlow:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#000;--card:#121212;--line:#2c2c2c;--red:#e50914;--white:#fff;--dim:#a8a8a8;color-scheme:dark;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--white);font:15px Barlow,Arial,sans-serif}
+main{max-width:1000px;margin:auto;padding:16px}
+h1,h2,.n{font-family:Teko,Impact,sans-serif;margin:0;line-height:1.1}
+h1{font-size:2.6rem;border-bottom:4px solid var(--red);margin-bottom:14px}
+h2{font-size:1.6rem;margin-bottom:8px}
+.grid{display:grid;gap:12px;margin-bottom:12px}
+.kpi{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
+.two{grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr))}
+.card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:14px;min-width:0}
+.kpi .card:first-child{background:var(--red);border-color:var(--red)}
+.n{font-size:2.4rem}
+.neg{color:#ff5a60}.kpi .card:first-child .neg{color:var(--white)}
+form{display:flex;gap:8px;flex-wrap:wrap}
+input,select{flex:1;min-width:130px;background:var(--bg);color:var(--white);border:1px solid #555;border-radius:6px;padding:10px;font:inherit}
+button{background:var(--white);color:#000;border:0;border-radius:6px;padding:10px 16px;font:600 1rem Barlow,Arial,sans-serif;cursor:pointer}
+button.r{background:var(--red);color:#fff}
+button.l{background:none;color:var(--dim);padding:2px 6px;text-decoration:underline}
+:focus-visible{outline:2px solid var(--red);outline-offset:2px}
+svg{width:100%;height:auto;display:block}
+svg text{fill:var(--dim);font-size:12px}
+.wrap{overflow:auto;max-height:320px}
+table{width:100%;border-collapse:collapse;white-space:nowrap}
+td,th{text-align:left;padding:8px;border-bottom:1px solid var(--line)}
+th{color:var(--dim);font-weight:400}
+.bar{margin:10px 0}.bar div:first-child{display:flex;justify-content:space-between;gap:8px}
+.bar i{display:block;height:10px;border-radius:5px;background:var(--white);margin-top:4px}
+.bar i.d{background:var(--red)}
+</style>
+</head>
+<body>
+<main>
+<h1>Placar do Apostado</h1>
+<div class="grid kpi" id="kpi"></div>
+<div class="grid two">
+<div class="card"><h2>Lançar partida</h2><form id="lanc"><select id="quem" aria-label="Jogador"></select><input id="valor" inputmode="decimal" placeholder="Valor em R$" aria-label="Valor em reais"><button value="1">Ganhei</button><button value="-1" class="r">Perdi</button></form><p id="aviso" role="status"></p></div>
+<div class="card"><h2>Novo jogador</h2><form id="novo"><input id="nome" placeholder="Nome do jogador" maxlength="30" aria-label="Nome do jogador"><button class="r">Adicionar nome</button></form></div>
+</div>
+<div class="grid two">
+<div class="card"><h2>Evolução do saldo</h2><select id="filtro" aria-label="Filtrar gráfico"></select><div id="graf"></div></div>
+<div class="card"><h2>Ranking</h2><div id="rank" class="wrap"></div></div>
+</div>
+<div class="card"><h2>Histórico</h2><div class="wrap" id="hist"></div></div>
+</main>
+<script>
+let dados=[],db=null,J=null,P=null;
+const $=id=>document.getElementById(id);
+const brl=c=>(c/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+const soma=a=>a.reduce((s,i)=>s+i.v,0);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const cls=v=>v<0?'neg':'';
+const novoId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const aviso=t=>$('aviso').textContent=t;
+async function gravar(op){
+  if(!db){aviso('Sem conexão com os dados online. Confira a configuração do banco.');return false}
+  try{await op();return true}catch(e){aviso('Não foi possível salvar. Confira sua internet e as regras do banco.');return false}
+}
+function montar(){
+  if(!J||!P)return;
+  dados=J.map(j=>({id:j.id,nome:j.nome,itens:P.filter(p=>p.j===j.id).map(p=>({id:p.id,v:Number(p.v)||0,d:p.d,t:p.t}))}));
+  desenhar();
+}
+// COLE AQUI o endereço do seu Realtime Database (Firebase), sem barra no final
+const BANCO='https://claude.ai/artifact/LvMMxnGRLdGYybTHHNNUrV';
+async function conectar(){
+  if(!BANCO){aviso('Falta colar o endereço do banco de dados no arquivo index.html.');return}
+  let sala=location.hash.slice(1);
+  if(sala.length<20){sala=Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join('');location.hash=sala}
+  const base=BANCO+'/salas/'+sala;
+  let ultimo;
+  async function ler(){
+    const r=await fetch(base+'.json',{cache:'no-store'});
+    if(!r.ok)throw 0;
+    const txt=await r.text();
+    if(txt===ultimo)return;
+    ultimo=txt;
+    const x=JSON.parse(txt)||{};
+    const lista=o=>Object.entries(o||{}).map(([id,d])=>({...d,id})).sort((a,b)=>(a.t||0)-(b.t||0));
+    J=lista(x.jogadores);P=lista(x.partidas);montar();
+  }
+  async function enviar(caminho,opcoes){
+    const r=await fetch(base+'/'+caminho+'.json',opcoes);
+    if(!r.ok)throw 0;
+    await ler();
+  }
+  db={collection:c=>({doc:id=>({set:v=>enviar(c+'/'+id,{method:'PUT',body:JSON.stringify(v)}),delete:()=>enviar(c+'/'+id,{method:'DELETE'})})})};
+  const atualizar=()=>ler().catch(()=>aviso('Sem conexão com o banco. Confira o endereço e as regras.'));
+  atualizar();setInterval(atualizar,4000);
+  addEventListener('hashchange',()=>location.reload());
+}
+function todos(){return dados.flatMap(j=>j.itens.map(i=>({...i,j,o:i}))).sort((a,b)=>(a.t||0)-(b.t||0))}
+function grafico(){
+  const f=$('filtro').value,it=todos().filter(i=>f===''||i.j.id===f);
+  if(!it.length){$('graf').innerHTML='<p>Lance uma partida para ver o gráfico.</p>';return}
+  let s=0;const p=[0,...it.map(i=>s+=i.v)];
+  const max=Math.max(...p),min=Math.min(...p),r=max-min||1;
+  const x=k=>10+k*380/(p.length-1),y=v=>25+(max-v)*160/r;
+  const pts=p.map((v,k)=>x(k)+','+y(v)).join(' ');
+  $('graf').innerHTML=`<svg viewBox="0 0 400 210" role="img" aria-label="Saldo atual ${brl(s)}"><polygon points="10,${y(0)} ${pts} 390,${y(0)}" fill="#e50914" opacity=".25"/><line x1="10" x2="390" y1="${y(0)}" y2="${y(0)}" stroke="#666" stroke-dasharray="4"/><polyline points="${pts}" fill="none" stroke="#e50914" stroke-width="3" stroke-linejoin="round"/><circle cx="390" cy="${y(s)}" r="5" fill="#fff"/><text x="10" y="14">Máximo ${brl(max)}</text><text x="10" y="205">Mínimo ${brl(min)}</text></svg>`;
+}
+function desenhar(){
+  const it=todos(),g=it.filter(i=>i.v>0),p=it.filter(i=>i.v<0),t=soma(it);
+  $('kpi').innerHTML=[['Saldo total',brl(t),cls(t)],['Total ganho',brl(soma(g))],['Total perdido',brl(-soma(p)),'neg'],['Taxa de vitória',it.length?Math.round(g.length*100/it.length)+'%':'0%'],['Partidas',it.length]].map(k=>`<div class="card">${k[0]}<div class="n ${k[2]||''}">${k[1]}</div></div>`).join('');
+  const sel=$('quem').value,fil=$('filtro').value;
+  const op=dados.map(j=>`<option value="${esc(j.id)}">${esc(j.nome)}</option>`).join('');
+  $('quem').innerHTML=op||'<option value="">Adicione um nome primeiro</option>';
+  $('filtro').innerHTML='<option value="">Todos os jogadores</option>'+op;
+  if(dados.some(j=>j.id===sel))$('quem').value=sel;
+  if(dados.some(j=>j.id===fil))$('filtro').value=fil;
+  const M=Math.max(1,...dados.map(j=>Math.abs(soma(j.itens))));
+  $('rank').innerHTML=dados.map((j,n)=>({j,n,s:soma(j.itens)})).sort((a,b)=>b.s-a.s).map((r,k)=>`<div class="bar"><div><span>${k+1}º ${esc(r.j.nome)}</span><span><b class="${cls(r.s)}">${brl(r.s)}</b> <button class="l" data-n="${esc(r.j.id)}">Excluir</button></span></div><i class="${r.s<0?'d':''}" style="width:${Math.abs(r.s)*100/M}%"></i></div>`).join('')||'<p>Nenhum jogador ainda.</p>';
+  const h=it.slice().reverse();
+  $('hist').innerHTML=h.length?'<table><tr><th>Data</th><th>Jogador</th><th>Resultado</th><th>Valor</th><th></th></tr>'+h.map((i,k)=>`<tr><td>${esc(i.d)}</td><td>${esc(i.j.nome)}</td><td>${i.v>0?'Vitória':'Derrota'}</td><td class="${cls(i.v)}">${brl(i.v)}</td><td><button class="l" data-k="${k}">Apagar</button></td></tr>`).join('')+'</table>':'<p>Nenhuma partida lançada.</p>';
+  $('hist').onclick=e=>{const b=e.target.closest('[data-k]');if(!b||!confirma(b))return;const i=h[b.dataset.k];gravar(()=>db.collection('partidas').doc(i.id).delete())};
+  grafico();
+}
+function confirma(b){if(b.dataset.ok)return true;b.dataset.ok=1;b.textContent='Confirmar?';return false}
+$('rank').onclick=e=>{const b=e.target.closest('[data-n]');if(b&&confirma(b)){gravar(async()=>{const id=b.dataset.n;for(const p of P.filter(p=>p.j===id))await db.collection('partidas').doc(p.id).delete();await db.collection('jogadores').doc(id).delete()})}};
+$('filtro').onchange=grafico;
+$('novo').onsubmit=async e=>{e.preventDefault();const nome=$('nome').value.trim();if(!nome)return;const id=novoId();if(await gravar(()=>db.collection('jogadores').doc(id).set({nome,t:Date.now()}))){$('nome').value='';$('quem').value=id}};
+$('lanc').onsubmit=async e=>{
+  e.preventDefault();
+  const j=dados.find(x=>x.id===$('quem').value);let s=$('valor').value.replace(/[R$\s]/g,'');
+  if(s.includes(','))s=s.replace(/\./g,'').replace(',','.');
+  const v=Math.round(Number(s)*100);
+  if(!j||!(v>0)){$('aviso').textContent=j?'Digite um valor maior que zero.':'Adicione um jogador primeiro.';return}
+  const p={j:j.id,v:v*Number(e.submitter?e.submitter.value:1),d:new Date().toLocaleDateString('pt-BR'),t:Date.now()};
+  if(await gravar(()=>db.collection('partidas').doc(novoId()).set(p))){$('valor').value='';aviso('Partida lançada.')}
+};
+desenhar();conectar();
+</script>
+</body>
+</html>
