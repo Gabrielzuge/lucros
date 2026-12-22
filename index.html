@@ -71,7 +71,7 @@ function montar(){
   desenhar();
 }
 // COLE AQUI o endereço do seu Realtime Database (Firebase), sem barra no final
-const BANCO='const BANCO='https://lucros-3e152-default-rtdb.firebaseio.com';';
+const BANCO='https://lucros-3e152-default-rtdb.firebaseio.com';
 async function conectar(){
   if(!BANCO){aviso('Falta colar o endereço do banco de dados no arquivo index.html.');return}
   let sala=location.hash.slice(1);
