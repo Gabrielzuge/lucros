@@ -43,7 +43,7 @@ th{color:var(--dim);font-weight:400}
 <h1>Placar do Apostado</h1>
 <div class="grid kpi" id="kpi"></div>
 <div class="grid two">
-<div class="card"><h2>Lançar partida</h2><form id="lanc"><select id="quem" aria-label="Jogador"></select><input id="valor" inputmode="decimal" placeholder="Valor em R$" aria-label="Valor em reais"><button value="1">Ganhei</button><button value="-1" class="r">Perdi</button></form><p id="aviso" role="status"></p></div>
+<div class="card"><h2>Lançar partida</h2><form id="lanc"><select id="quem" aria-label="Jogador"></select><input id="valor" inputmode="decimal" placeholder="Valor em R$" aria-label="Valor em reais"><input id="data" type="date" aria-label="Data do lucro"><button value="1">Ganhei</button><button value="-1" class="r">Perdi</button></form><p id="aviso" role="status"></p></div>
 <div class="card"><h2>Novo jogador</h2><form id="novo"><input id="nome" placeholder="Nome do jogador" maxlength="30" aria-label="Nome do jogador"><button class="r">Adicionar nome</button></form></div>
 </div>
 <div class="grid two">
@@ -134,9 +134,12 @@ $('lanc').onsubmit=async e=>{
   if(s.includes(','))s=s.replace(/\./g,'').replace(',','.');
   const v=Math.round(Number(s)*100);
   if(!j||!(v>0)){$('aviso').textContent=j?'Digite um valor maior que zero.':'Adicione um jogador primeiro.';return}
-  const p={j:j.id,v:v*Number(e.submitter?e.submitter.value:1),d:new Date().toLocaleDateString('pt-BR'),t:Date.now()};
+  const dia=new Date(),[a,m,d]=$('data').value.split('-').map(Number);
+  if(a)dia.setFullYear(a,m-1,d);
+  const p={j:j.id,v:v*Number(e.submitter?e.submitter.value:1),d:dia.toLocaleDateString('pt-BR'),t:dia.getTime()};
   if(await gravar(()=>db.collection('partidas').doc(novoId()).set(p))){$('valor').value='';aviso('Partida lançada.')}
 };
+const hoje=new Date();$('data').value=new Date(hoje-hoje.getTimezoneOffset()*60000).toISOString().slice(0,10);
 desenhar();conectar();
 </script>
 </body>
